@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>استطلاع اللاعبين — Resident Evil Archive Hub</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header id="site-header">
+    <div class="top-bar">
+      <div class="brand-group">
+        <button type="button" id="open-drawer-btn" class="menu-toggle-btn" aria-label="فتح القائمة الجانبية">☰ القوائم</button>
+        <a href="index.html" class="brand-title">RESIDENT EVIL</a>
+        <span class="brand-tag">ARCHIVE HUB</span>
+      </div>
+      <div class="top-actions">
+        <input type="search" id="global-search" class="search-box" placeholder="ابحث عن تقرير..." aria-label="بحث في التقارير" />
+        <span id="header-auth-slot"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container" style="max-width:760px;">
+    <section class="panel">
+      <div class="panel-header">
+        <h1 class="panel-title">استطلاع رأي المجتمع</h1>
+        <span class="badge" id="survey-count">0 تغريدة</span>
+      </div>
+      <div id="survey-alert"></div>
+      <form id="survey-form" class="form-stack">
+        <div class="field-group">
+          <label for="fav-game">الجزء المفضل لديك</label>
+          <select id="fav-game">
+            <option value="Resident Evil 2 Remake">Resident Evil 2 Remake</option>
+            <option value="Resident Evil 4 Remake">Resident Evil 4 Remake</option>
+            <option value="Resident Evil 7">Resident Evil 7</option>
+            <option value="Resident Evil 8 Village">Resident Evil 8 Village</option>
+            <option value="Resident Evil 3 Remake">Resident Evil 3 Remake</option>
+            <option value="Resident Evil 6 ">Resident Evil 6</option>
+            <option value="Resident Evil 0">Resident Evil 0</option>
+            <option value="Resident Evil Veronica ">Resident Evil Veronica </option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="fav-style">أسلوب اللعب المفضل</label>
+          <select id="fav-style">
+            <option value="رعب بقاء وإدارة موارد">رعب بقاء وإدارة موارد</option>
+            <option value="أكشن تكتيكي">أكشن تكتيكي</option>
+            <option value="تحقيق وألغاز">تحقيق وألغاز</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="survey-note">تغريدة / ملاحظة قصيرة</label>
+          <textarea id="survey-note" placeholder="اكتب رأيك أو سبب اختيارك..."></textarea>
+        </div>
+        <button type="submit" class="btn">نشر التصويت في الثريد</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">ثريد الاستطلاعات (X / Threads)</h2>
+        <select id="survey-filter" class="search-box" style="width:210px;" aria-label="تصفية التغريدات">
+          <option value="all">كل الأجزاء</option>
+          <option value="Resident Evil 2 Remake">Resident Evil 2 Remake</option>
+          <option value="Resident Evil 4 Remake">Resident Evil 4 Remake</option>
+          <option value="Resident Evil 7">Resident Evil 7</option>
+          <option value="Resident Evil 8 Village">Resident Evil 8 Village</option>
+        </select>
+      </div>
+      <div id="survey-thread" class="form-stack"></div>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const THREAD_KEY = "re_survey_votes";
+      const form = document.getElementById("survey-form");
+      const threadEl = document.getElementById("survey-thread");
+      const filterEl = document.getElementById("survey-filter");
+      const countEl = document.getElementById("survey-count");
+      const alertBox = document.getElementById("survey-alert");
+
+      const loadVotes = () => {
+        try {
+          const raw = localStorage.getItem(THREAD_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) return parsed;
+          }
+        } catch {
+          // تجاهل أخطاء القراءة
+        }
+
+        const legacy = typeof getSurveyVote === "function" ? getSurveyVote() : null;
+        if (legacy && legacy.favoriteGame) {
+          const seeded = [{
+            id: "srv-legacy",
+            authorName: legacy.voterEmail && legacy.voterEmail !== "guest" ? legacy.voterEmail.split("@")[0] : "زائر الأرشيف",
+            voterEmail: legacy.voterEmail || "guest",
+            favoriteGame: legacy.favoriteGame,
+            favoriteStyle: legacy.favoriteStyle || "رعب بقاء وإدارة موارد",
+            note: legacy.note || "",
+            createdAt: legacy.updatedAt || new Date().toISOString().slice(0, 10)
+          }];
+          localStorage.setItem(THREAD_KEY, JSON.stringify(seeded));
+          return seeded;
+        }
+        return [];
+      };
+
+      const saveVotes = (votes) => {
+        localStorage.setItem(THREAD_KEY, JSON.stringify(votes));
+      };
+
+      const renderThread = () => {
+        const user = typeof getCurrentUser === "function" ? getCurrentUser() : null;
+        const allVotes = loadVotes();
+        const filterVal = filterEl.value;
+        const items = filterVal === "all"
+          ? allVotes
+          : allVotes.filter((v) => v.favoriteGame === filterVal);
+
+        countEl.textContent = `${allVotes.length} تغريدة`;
+
+        if (!items.length) {
+          threadEl.innerHTML = `<p style="color:var(--text-muted);">لا توجد تغريدات استطلاع مطابقة.</p>`;
+          return;
+        }
+
+        threadEl.innerHTML = items.map((v) => {
+          const author = v.authorName || (v.voterEmail && v.voterEmail !== "guest" ? v.voterEmail.split("@")[0] : "زائر الأرشيف");
+          const initial = author.slice(0, 1).toUpperCase();
+          const canDelete = Boolean(
+            user &&
+            v.voterEmail &&
+            v.voterEmail !== "guest" &&
+            v.voterEmail.toLowerCase() === user.email.toLowerCase()
+          );
+
+          return `
+            <article class="comment-item" style="margin-bottom:0;">
+              <div style="display:flex;align-items:flex-start;gap:12px;">
+                <div class="user-badge" style="flex-shrink:0;">${escapeHTML(initial)}</div>
+                <div style="flex:1;min-width:0;">
+                  <div class="comment-meta" style="margin-bottom:6px;">
+                    <div>
+                      <strong style="color:var(--text-main);">${escapeHTML(author)}</strong>
+                      <span style="margin-right:6px;">· ${escapeHTML(v.createdAt || "")}</span>
+                    </div>
+                    ${canDelete ? `<button type="button" class="btn-mini btn-mini-accent del-survey-btn" data-id="${escapeHTML(v.id)}">حذف</button>` : ""}
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                    <span class="badge">${escapeHTML(v.favoriteGame)}</span>
+                    <span class="btn-mini" style="cursor:default;">${escapeHTML(v.favoriteStyle)}</span>
+                  </div>
+                  <p style="font-size:0.92rem;color:#e4e4e7;white-space:pre-line;">
+                    ${escapeHTML(v.note || "تصويت بدون ملاحظة نصية.")}
+                  </p>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join("");
+
+        threadEl.querySelectorAll(".del-survey-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const next = loadVotes().filter((item) => item.id !== btn.dataset.id);
+            saveVotes(next);
+            alertBox.innerHTML = `<div class="alert alert-success">تم حذف تغريدتك من الثريد.</div>`;
+            renderThread();
+          });
+        });
+      };
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const user = typeof getCurrentUser === "function" ? getCurrentUser() : null;
+        const favoriteGame = document.getElementById("fav-game").value;
+        const favoriteStyle = document.getElementById("fav-style").value;
+        const note = document.getElementById("survey-note").value.trim();
+        const createdAt = new Date().toISOString().slice(0, 10);
+
+        const record = {
+          id: "srv-" + Date.now(),
+          authorName: user ? user.name : "زائر الأرشيف",
+          voterEmail: user ? user.email : "guest",
+          favoriteGame,
+          favoriteStyle,
+          note,
+          createdAt
+        };
+
+        const votes = loadVotes();
+        votes.unshift(record);
+        saveVotes(votes);
+
+        if (typeof saveSurveyVote === "function") {
+          saveSurveyVote({
+            favoriteGame,
+            favoriteStyle,
+            note,
+            voterEmail: record.voterEmail,
+            updatedAt: createdAt
+          });
+        }
+
+        document.getElementById("survey-note").value = "";
+        alertBox.innerHTML = `<div class="alert alert-success">تم حفظ تصويتك وإضافته إلى الثريد.</div>`;
+        renderThread();
+      });
+
+      filterEl.addEventListener("change", renderThread);
+      renderThread();
+    });
+  </script>
+
+  <script>
+    (function () {
+      const pages = [
+        { href: "index.html", label: "الرئيسية (نبذة وأرشيف)" },
+        { href: "posts.html", label: "جميع التقارير والمنشورات" },
+        { href: "post-details.html?id=post-101", label: "تفاصيل تقرير وتعليقات" },
+        { href: "create-post.html", label: "إضافة تقرير جديد" },
+        { href: "characters.html", label: "ملفات الشخصيات" },
+        { href: "games.html", label: "أرشيف الأجزاء" },
+        { href: "survey.html", label: "استطلاع رأي المجتمع" },
+        { href: "profile.html", label: "البروفايل" },
+        { href: "login.html", label: "تسجيل الدخول" },
+        { href: "register.html", label: "إنشاء حساب" }
+      ];
+
+      function ensureDrawer() {
+        let backdrop = document.getElementById("drawer-backdrop");
+        let drawer = document.getElementById("side-drawer");
+
+        if (!backdrop) {
+          backdrop = document.createElement("div");
+          backdrop.id = "drawer-backdrop";
+          document.body.appendChild(backdrop);
+        }
+
+        if (!drawer) {
+          drawer = document.createElement("aside");
+          drawer.id = "side-drawer";
+          drawer.setAttribute("aria-label", "قائمة الصفحات الفرعية");
+          drawer.innerHTML =
+            '<div class="drawer-header">' +
+            '<div><div class="brand-title" style="font-size:1.05rem;">R.E ARCHIVE</div><small style="color:var(--text-muted);">جميع الصفحات الفرعية</small></div>' +
+            '<button type="button" id="smooth-close-drawer" class="btn-mini" aria-label="إغلاق القائمة">✕</button>' +
+            '</div>' +
+            '<nav class="drawer-links">' +
+            pages
+              .map((p) => {
+                const active = p.href.split("?")[0] === "survey.html" ? "active" : "";
+                return `<a href="${p.href}" class="${active}">${p.label}</a>`;
+              })
+              .join("") +
+            '</nav>';
+          document.body.appendChild(drawer);
+
+          backdrop.addEventListener("click", () => setOpen(false));
+          drawer.querySelector("#smooth-close-drawer").addEventListener("click", () => setOpen(false));
+          drawer.querySelectorAll("a").forEach((a) => {
+            a.addEventListener("click", () => setOpen(false));
+          });
+        }
+
+        return { backdrop, drawer };
+      }
+
+      function setOpen(open) {
+        const { backdrop, drawer } = ensureDrawer();
+        requestAnimationFrame(() => {
+          backdrop.classList.toggle("is-open", open);
+          drawer.classList.toggle("is-open", open);
+        });
+      }
+
+      document.addEventListener("DOMContentLoaded", ensureDrawer);
+
+      document.addEventListener("click", (e) => {
+        if (e.target.closest("#open-drawer-btn, #hero-drawer-btn")) {
+          e.preventDefault();
+          setOpen(true);
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") setOpen(false);
+      });
+    })();
+  </script>
+</body>
+</html>

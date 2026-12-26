@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>التقارير والمنشورات — Resident Evil Archive Hub</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header id="site-header">
+    <div class="top-bar">
+      <div class="brand-group">
+        <button type="button" id="open-drawer-btn" class="menu-toggle-btn" aria-label="فتح القائمة الجانبية">☰ القوائم</button>
+        <a href="index.html" class="brand-title">RESIDENT EVIL</a>
+        <span class="brand-tag">ARCHIVE HUB</span>
+      </div>
+      <div class="top-actions">
+        <input type="search" id="global-search" class="search-box" placeholder="ابحث عن تقرير..." aria-label="بحث في التقارير" />
+        <span id="header-auth-slot"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <section class="panel">
+      <div class="panel-header">
+        <h1 class="panel-title">أرشيف التقارير والمنشورات</h1>
+        <a href="create-post.html" class="btn">+ إضافة تقرير جديد</a>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;">
+        <input type="search" id="posts-search" class="search-box" style="width: 260px;" placeholder="ابحث بالعنوان أو المحتوى أو الكاتب..." />
+        <select id="category-filter" class="search-box" style="width: 170px;">
+          <option value="all">كل الأقسام</option>
+          <option value="مراجعة">مراجعة</option>
+          <option value="دليل ألغاز">دليل ألغاز</option>
+          <option value="نظرية">نظرية</option>
+        </select>
+      </div>
+      <div id="posts-grid" class="posts-grid"></div>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const searchInput = document.getElementById("posts-search");
+      const categoryFilter = document.getElementById("category-filter");
+      const grid = document.getElementById("posts-grid");
+      const comments = getComments();
+      const qParam = (new URLSearchParams(window.location.search).get("q") || "").trim();
+      if (qParam) searchInput.value = qParam;
+
+      function renderPosts() {
+        const q = searchInput.value.trim().toLowerCase();
+        const cat = categoryFilter.value;
+        const list = getPosts().filter((p) => (cat === "all" || p.category === cat) && (!q || `${p.title} ${p.content} ${p.authorName}`.toLowerCase().includes(q)));
+        grid.innerHTML = list.length ? list.map((post) => {
+          const count = comments.filter((c) => c.postId === post.id).length;
+          const excerpt = post.content.length > 110 ? post.content.slice(0, 110) + "..." : post.content;
+          return `<article class="card"><img src="${escapeHTML(post.image || "img/um.JPG")}" alt="${escapeHTML(post.title)}" class="card-media" onerror="this.src='img/um.JPG'" /><div class="card-body"><div style="display:flex;justify-content:space-between;align-items:center;"><span class="badge">${escapeHTML(post.category)}</span><small style="color:var(--text-muted);">${count} تعليق</small></div><h2 style="font-size:1rem;">${escapeHTML(post.title)}</h2><p style="font-size:0.88rem;color:var(--text-muted);">${escapeHTML(excerpt)}</p><div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px;"><small style="color:var(--text-muted);">${escapeHTML(post.authorName)} · ${escapeHTML(post.createdAt)}</small><a href="post-details.html?id=${encodeURIComponent(post.id)}" class="btn-mini">قراءة</a></div></div></article>`;
+        }).join("") : `<p style="color:var(--text-muted);">لا توجد تقارير مطابقة لبحثك حالياً.</p>`;
+      }
+      searchInput.addEventListener("input", renderPosts);
+      categoryFilter.addEventListener("change", renderPosts);
+      renderPosts();
+    });
+  </script>
+
+  <script>
+    (function () {
+      const pages = [
+        { href: "index.html", label: "الرئيسية (نبذة وأرشيف)" },
+        { href: "posts.html", label: "جميع التقارير والمنشورات" },
+        { href: "post-details.html?id=post-101", label: "تفاصيل تقرير وتعليقات" },
+        { href: "create-post.html", label: "إضافة تقرير جديد" },
+        { href: "characters.html", label: "ملفات الشخصيات" },
+        { href: "games.html", label: "أرشيف الأجزاء" },
+        { href: "survey.html", label: "استطلاع رأي المجتمع" },
+        { href: "profile.html", label: "البروفايل" },
+        { href: "login.html", label: "تسجيل الدخول" },
+        { href: "register.html", label: "إنشاء حساب" }
+      ];
+
+      function ensureDrawer() {
+        let backdrop = document.getElementById("drawer-backdrop");
+        let drawer = document.getElementById("side-drawer");
+
+        if (!backdrop) {
+          backdrop = document.createElement("div");
+          backdrop.id = "drawer-backdrop";
+          document.body.appendChild(backdrop);
+        }
+
+        if (!drawer) {
+          drawer = document.createElement("aside");
+          drawer.id = "side-drawer";
+          drawer.setAttribute("aria-label", "قائمة الصفحات الفرعية");
+          drawer.innerHTML =
+            '<div class="drawer-header">' +
+            '<div><div class="brand-title" style="font-size:1.05rem;">R.E ARCHIVE</div><small style="color:var(--text-muted);">جميع الصفحات الفرعية</small></div>' +
+            '<button type="button" id="smooth-close-drawer" class="btn-mini" aria-label="إغلاق القائمة">✕</button>' +
+            '</div>' +
+            '<nav class="drawer-links">' +
+            pages
+              .map((p) => {
+                const active = p.href.split("?")[0] === "posts.html" ? "active" : "";
+                return `<a href="${p.href}" class="${active}">${p.label}</a>`;
+              })
+              .join("") +
+            '</nav>';
+          document.body.appendChild(drawer);
+
+          backdrop.addEventListener("click", () => setOpen(false));
+          drawer.querySelector("#smooth-close-drawer").addEventListener("click", () => setOpen(false));
+          drawer.querySelectorAll("a").forEach((a) => {
+            a.addEventListener("click", () => setOpen(false));
+          });
+        }
+
+        return { backdrop, drawer };
+      }
+
+      function setOpen(open) {
+        const { backdrop, drawer } = ensureDrawer();
+        requestAnimationFrame(() => {
+          backdrop.classList.toggle("is-open", open);
+          drawer.classList.toggle("is-open", open);
+        });
+      }
+
+      document.addEventListener("DOMContentLoaded", ensureDrawer);
+
+      document.addEventListener("click", (e) => {
+        if (e.target.closest("#open-drawer-btn, #hero-drawer-btn")) {
+          e.preventDefault();
+          setOpen(true);
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") setOpen(false);
+      });
+    })();
+  </script>
+</body>
+</html>

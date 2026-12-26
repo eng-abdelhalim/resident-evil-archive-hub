@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول — Resident Evil Archive Hub</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header id="site-header">
+    <div class="top-bar">
+      <div class="brand-group">
+        <button type="button" id="open-drawer-btn" class="menu-toggle-btn" aria-label="فتح القائمة الجانبية">☰ القوائم</button>
+        <a href="index.html" class="brand-title">RESIDENT EVIL</a>
+        <span class="brand-tag">ARCHIVE HUB</span>
+      </div>
+      <div class="top-actions">
+        <input type="search" id="global-search" class="search-box" placeholder="ابحث عن تقرير..." aria-label="بحث في التقارير" />
+        <span id="header-auth-slot"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="auth-container">
+    <section class="panel">
+      <div class="panel-header"><h1 class="panel-title">تسجيل الدخول</h1></div>
+      <div id="login-alert"></div>
+      <form id="login-form" class="form-stack" novalidate>
+        <div class="field-group"><label for="login-email">البريد الإلكتروني</label><input type="email" id="login-email" required /></div>
+        <div class="field-group"><label for="login-password">كلمة المرور</label><input type="password" id="login-password" required /></div>
+        <button type="submit" class="btn">دخول</button>
+      </form>
+      <p style="margin-top:14px;font-size:0.85rem;color:var(--text-muted);">حساب تجريبي: <code>leon@re-archive.local</code> / <code>Password123</code></p>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const params = new URLSearchParams(window.location.search);
+      const rawNext = params.get("next") || "profile.html";
+      const safeNext = /^[a-zA-Z0-9._-]+(\?[a-zA-Z0-9=&_%.-]+)?$/.test(rawNext) ? rawNext : "profile.html";
+      if (getCurrentUser()) return window.location.replace(safeNext);
+      const alertBox = document.getElementById("login-alert");
+      if (params.get("next")) alertBox.innerHTML = `<div class="alert alert-error">يرجى تسجيل الدخول أولاً.</div>`;
+      document.getElementById("login-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const email = document.getElementById("login-email").value.trim().toLowerCase();
+        const pass = document.getElementById("login-password").value;
+        const match = getUsers().find((u) => u.email.toLowerCase() === email && u.password === pass);
+        if (!match) return (alertBox.innerHTML = `<div class="alert alert-error">بيانات الدخول غير صحيحة.</div>`);
+        setCurrentUser({ id: match.id, name: match.name, email: match.email });
+        window.location.href = safeNext;
+      });
+    });
+  </script>
+
+  <script>
+    (function () {
+      const pages = [
+        { href: "index.html", label: "الرئيسية (نبذة وأرشيف)" },
+        { href: "posts.html", label: "جميع التقارير والمنشورات" },
+        { href: "post-details.html?id=post-101", label: "تفاصيل تقرير وتعليقات" },
+        { href: "create-post.html", label: "إضافة تقرير جديد" },
+        { href: "characters.html", label: "ملفات الشخصيات" },
+        { href: "games.html", label: "أرشيف الأجزاء" },
+        { href: "survey.html", label: "استطلاع رأي المجتمع" },
+        { href: "profile.html", label: "البروفايل" },
+        { href: "login.html", label: "تسجيل الدخول" },
+        { href: "register.html", label: "إنشاء حساب" }
+      ];
+
+      function ensureDrawer() {
+        let backdrop = document.getElementById("drawer-backdrop");
+        let drawer = document.getElementById("side-drawer");
+
+        if (!backdrop) {
+          backdrop = document.createElement("div");
+          backdrop.id = "drawer-backdrop";
+          document.body.appendChild(backdrop);
+        }
+
+        if (!drawer) {
+          drawer = document.createElement("aside");
+          drawer.id = "side-drawer";
+          drawer.setAttribute("aria-label", "قائمة الصفحات الفرعية");
+          drawer.innerHTML =
+            '<div class="drawer-header">' +
+            '<div><div class="brand-title" style="font-size:1.05rem;">R.E ARCHIVE</div><small style="color:var(--text-muted);">جميع الصفحات الفرعية</small></div>' +
+            '<button type="button" id="smooth-close-drawer" class="btn-mini" aria-label="إغلاق القائمة">✕</button>' +
+            '</div>' +
+            '<nav class="drawer-links">' +
+            pages
+              .map((p) => {
+                const active = p.href.split("?")[0] === "login.html" ? "active" : "";
+                return `<a href="${p.href}" class="${active}">${p.label}</a>`;
+              })
+              .join("") +
+            '</nav>';
+          document.body.appendChild(drawer);
+
+          backdrop.addEventListener("click", () => setOpen(false));
+          drawer.querySelector("#smooth-close-drawer").addEventListener("click", () => setOpen(false));
+          drawer.querySelectorAll("a").forEach((a) => {
+            a.addEventListener("click", () => setOpen(false));
+          });
+        }
+
+        return { backdrop, drawer };
+      }
+
+      function setOpen(open) {
+        const { backdrop, drawer } = ensureDrawer();
+        requestAnimationFrame(() => {
+          backdrop.classList.toggle("is-open", open);
+          drawer.classList.toggle("is-open", open);
+        });
+      }
+
+      document.addEventListener("DOMContentLoaded", ensureDrawer);
+
+      document.addEventListener("click", (e) => {
+        if (e.target.closest("#open-drawer-btn, #hero-drawer-btn")) {
+          e.preventDefault();
+          setOpen(true);
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") setOpen(false);
+      });
+    })();
+  </script>
+</body>
+</html>
